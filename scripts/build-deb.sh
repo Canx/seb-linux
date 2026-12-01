@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_VERSION="$(sed -n 's/^project(safe-exam-browser VERSION \([^ ]*\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt")"
-VERSION="${1:-${PROJECT_VERSION:-0.6.1}-1lliurex23}"
+VERSION="${1:-${PROJECT_VERSION:-0.6.2}-2lliurex23}"
 ARCH="$(dpkg --print-architecture)"
 PACKAGE_NAME="safe-exam-browser"
 BUILD_DIR="${ROOT_DIR}/build/deb"
@@ -185,6 +185,15 @@ mkdir -p \
 # Copiamos el bundle autocontenido en /opt/safe-exam-browser (sin duplicar share/applications, etc.)
 cp -a "${APP_DIR}/usr/bin" "${STAGE_DIR}/opt/${PACKAGE_NAME}/"
 cp -a "${APP_DIR}/usr/lib" "${STAGE_DIR}/opt/${PACKAGE_NAME}/"
+# Usar libnss3 y libnspr4 del sistema para que Chromium cargue correctamente
+# libsoftokn3.so / libfreeblpriv3.so / libnssckbi.so desde /usr/lib/*/nss/.
+rm -f \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libnss3.so"* \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libnssutil3.so"* \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libsmime3.so"* \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libnspr4.so"* \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libplc4.so"* \
+    "${STAGE_DIR}/opt/${PACKAGE_NAME}/lib/libplds4.so"*
 [[ -d "${APP_DIR}/usr/plugins" ]] && cp -a "${APP_DIR}/usr/plugins" "${STAGE_DIR}/opt/${PACKAGE_NAME}/"
 [[ -d "${APP_DIR}/usr/libexec" ]] && cp -a "${APP_DIR}/usr/libexec" "${STAGE_DIR}/opt/${PACKAGE_NAME}/"
 [[ -d "${APP_DIR}/usr/resources" ]] && cp -a "${APP_DIR}/usr/resources" "${STAGE_DIR}/opt/${PACKAGE_NAME}/"
@@ -217,7 +226,7 @@ Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Ruben Cancho <admin@localhost>
 Homepage: https://github.com/Canx/seb-linux
-Depends: libc6 (>= 2.35), libstdc++6, libgl1, libx11-6, libnss3, libasound2, libsecret-1-0, libxcb-cursor0, libxcb-xinerama0, shared-mime-info, desktop-file-utils, hicolor-icon-theme
+Depends: libc6 (>= 2.35), libstdc++6, libgl1, libx11-6, libnss3, libnspr4, libasound2, libsecret-1-0, libxcb-cursor0, libxcb-xinerama0, shared-mime-info, desktop-file-utils, hicolor-icon-theme
 Description: Safe Exam Browser for Linux (autocontenido para LliureX 23 / Ubuntu 22.04+)
  Cliente nativo de Safe Exam Browser (SEB) para Linux con Qt 6 y QtWebEngine
  empaquetados de forma autocontenida en /opt/safe-exam-browser.
