@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_VERSION="$(sed -n 's/^project(safe-exam-browser VERSION \([^ ]*\).*/\1/p' "${ROOT_DIR}/CMakeLists.txt")"
-VERSION="${1:-${PROJECT_VERSION:-0.6.2}-2lliurex23}"
+VERSION="${1:-${PROJECT_VERSION:-0.6.2}-3lliurex23}"
 ARCH="$(dpkg --print-architecture)"
 PACKAGE_NAME="safe-exam-browser"
 BUILD_DIR="${ROOT_DIR}/build/deb"

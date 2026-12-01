@@ -14,15 +14,25 @@ NetworkResourceLoader::NetworkResourceLoader(const contracts::AppConfig &appConf
 
 bool NetworkResourceLoader::canLoad(const QUrl &resource) const
 {
-    return resource.scheme().startsWith(QStringLiteral("http")) ||
-           resource.scheme() == appConfig_.sebUriScheme ||
-           resource.scheme() == appConfig_.sebUriSchemeSecure;
+    const QString scheme = resource.scheme();
+    return scheme.compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0 ||
+           scheme.compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0 ||
+           scheme.compare(appConfig_.sebUriScheme, Qt::CaseInsensitive) == 0 ||
+           scheme.compare(appConfig_.sebUriSchemeSecure, Qt::CaseInsensitive) == 0;
 }
 
 contracts::LoadStatus NetworkResourceLoader::tryLoad(const QUrl &resource, QByteArray &data) const
 {
+    QUrl requestUrl(resource);
+    if (requestUrl.scheme().compare(appConfig_.sebUriScheme, Qt::CaseInsensitive) == 0) {
+        requestUrl.setScheme(QStringLiteral("http"));
+    } else if (requestUrl.scheme().compare(appConfig_.sebUriSchemeSecure, Qt::CaseInsensitive) == 0) {
+        requestUrl.setScheme(QStringLiteral("https"));
+    }
+
     QNetworkAccessManager manager;
-    QNetworkRequest request(resource);
+    QNetworkRequest request(requestUrl);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     auto *reply = manager.get(request);
     QEventLoop loop;
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
