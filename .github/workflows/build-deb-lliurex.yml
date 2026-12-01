@@ -3,13 +3,23 @@ name: Build .deb for LliureX 23
 on:
   push:
     branches:
-      - lliurex-v1
+      - lliurex23
+    tags:
+      - "v*-lliurex23"
   workflow_dispatch:
     inputs:
       version:
-        description: "Versión del paquete .deb (ej. 0.6.1-1lliurex23)"
+        description: "Versión del paquete .deb (ej. 0.6.2-3lliurex23)"
         required: false
         type: string
+      publish_release:
+        description: "Publicar GitHub Release con el paquete .deb"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   build-deb-lliurex23:
@@ -21,6 +31,24 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve package version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version }}" ]; then
+            version="${{ github.event.inputs.version }}"
+            version="${version#v}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version=""
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          if [ -n "${version}" ]; then
+            echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install system build dependencies
         run: |
@@ -71,17 +99,49 @@ jobs:
             ccache-lliurex23-
 
       - name: Build self-contained .deb package
+        id: build_deb
         run: |
           chmod +x scripts/build-deb.sh
-          if [ -n "${{ github.event.inputs.version }}" ]; then
-            ./scripts/build-deb.sh "${{ github.event.inputs.version }}"
+          if [ -n "${{ steps.meta.outputs.version }}" ]; then
+            ./scripts/build-deb.sh "${{ steps.meta.outputs.version }}"
           else
             ./scripts/build-deb.sh
           fi
+          deb_file="$(ls dist/*.deb | head -n 1)"
+          (cd dist && sha256sum "$(basename "${deb_file}")" > "$(basename "${deb_file}").sha256")
+          deb_version="$(dpkg-deb -f "${deb_file}" Version)"
+          echo "deb_name=$(basename "${deb_file}")" >> "$GITHUB_OUTPUT"
+          echo "deb_version=${deb_version}" >> "$GITHUB_OUTPUT"
 
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: safe-exam-browser-lliurex23-deb
-          path: dist/*.deb
+          path: |
+            dist/*.deb
+            dist/*.sha256
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.event.inputs.publish_release == 'true')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag != '' && steps.meta.outputs.tag || format('v{0}', steps.build_deb.outputs.deb_version) }}
+          target_commitish: ${{ github.sha }}
+          name: Safe Exam Browser ${{ steps.build_deb.outputs.deb_version }} (LliureX 23 / Ubuntu 22.04)
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            Paquete `.deb` autocontenido de **Safe Exam Browser para Linux** compilado para **LliureX 23 / Ubuntu 22.04 (Jammy)** (`amd64`), con Qt 6.5.3 y QtWebEngine empaquetados en `/opt/safe-exam-browser`.
+
+            ### Instalación
+            ```bash
+            sudo apt install ./${{ steps.build_deb.outputs.deb_name }}
+            ```
+
+            ### Compatibilidad
+            - Compatible con exámenes de **Aules / Moodle** mediante archivos `.seb` y enlaces `seb://` / `sebs://` (*«Ejecuta Safe Exam Browser»*).
+            - Incluye modo kiosko X11/KDE y salida limpia mediante el botón de salida (`quitURL`) de Moodle/Aules.
+          files: |
+            dist/*.deb
+            dist/*.sha256

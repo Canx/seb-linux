@@ -2,77 +2,64 @@
   <img src="assets/icons/safe-exam-browser.png" alt="Safe Exam Browser for Linux logo" width="120" />
 </div>
 
-# Safe Exam Browser for Linux
+# Safe Exam Browser para Linux — LliureX 23 / Ubuntu 22.04 (Jammy)
 
-Hey there! This is a community-driven, native Linux version of
-Safe Exam Browser. We built it with Qt 6 to give Linux users
-a reliable way to take exams without needing a specific OS.
+Adaptación y empaquetado `.deb` autocontenido de **Safe Exam Browser for Linux** para **LliureX 23** y **Ubuntu 22.04 LTS (Jammy Jellyfish)** (`amd64`), basado en la rama `v1` de [Jvr2022/seb-linux](https://github.com/Jvr2022/seb-linux).
 
-## What is this?
+Incluye **Qt 6.5.3 + QtWebEngine** empaquetados de forma autocontenida en `/opt/safe-exam-browser`, por lo que no requiere repositorios externos de Qt 6 ni modifica librerías del sistema.
 
-We're trying to make SEB work great on Linux. This client handles all
-the important stuff like `.seb` files and special links (`seb://`, `sebs://`),
-so you can just focus on your exam.
+## Descarga e instalación
 
-### Running Everywhere
+1. Descarga el último paquete `.deb` desde la página de Releases:
+   👉 **[Última versión (Releases)](https://github.com/Canx/seb-linux/releases/latest)**
 
-Safe Exam Browser has options for QtWebEngine and WebKitGTK.
-We've also packaged all of the dependencies inside AppImage files so
-Safe Exam Browser for Linux really can run anywhere.
-
-## Getting Started
-
-### Prerequisites
-
-> [!NOTE]  
-> RISC-V or ARM AppImages are not (yet) available.
-> Feel free to build them yourself or contribute to the
-> building workflow.
-
-You'll need the usual Qt 6 development tools. If you're on something like RISC-V
-where Qt WebEngine isn't around, make sure you've got `libwebkit2gtk-4.1-dev`
-and `libgtk-3-dev` installed so we can use the fallback engine.
-
-### How to Build
-
-Note: This is for binary builds, for AppImage builds you can use
-prebuilt images or utilize `./scripts/build-release.sh`, the dependencies should
-be installed automatically on debian systems. It is recommended to build inside
-of a debian system or a debian container.
-
-For binary builds, it's pretty simple:
+2. Instálalo con `apt` (resuelve automáticamente las dependencias base del sistema y registra `.seb`, `seb://` y `sebs://`):
 
 ```bash
-./scripts/build.sh
+sudo apt install ./safe-exam-browser_*_amd64.deb
 ```
 
-You'll find the binary at `build/bin/safe-exam-browser`.
+## Características para LliureX 23 / Moodle y Aules
 
-### Running an Exam
+- **Enlace directo desde Aules / Moodle**: soporta el botón **«Ejecuta Safe Exam Browser»** (`sebs://` / `seb://`) y la apertura directa de archivos `.seb`.
+- **Validación de claves SEB**: compatible con *Config Key* y *Browser Exam Key* de Moodle (`quizaccess_seb`) y configuración manual.
+- **Modo kiosko en X11 / KDE Plasma**: bloqueo de atajos del escritorio y recuperación de foco durante el examen, con restauración limpia al finalizar.
+- **Salida limpia del examen**: al terminar el cuestionario en Moodle/Aules y pulsar **«Salir / Eixir de Safe Exam Browser»** (`quitURL`), SEB se cierra limpiamente sin pedir la contraseña de salida del docente. También se puede cerrar desde el botón de apagado de la barra inferior (pidiendo contraseña de salida si el examen la tiene configurada).
 
-Just point it at your `.seb` file:
+## Uso
+
+- **Desde el navegador (Aules / Moodle)**: pulsa directamente en **«Ejecuta Safe Exam Browser»** o abre el archivo `.seb` descargado.
+- **Desde terminal**:
 
 ```bash
-./safe-exam-browser-qt-x86_64.AppImage /path/to/my-exam.seb
+safe-exam-browser /ruta/al/examen.seb
 ```
-
-Or use a link:
 
 ```bash
-./safe-exam-browser-qt-x86_64.AppImage sebs://exam-link.seb
+safe-exam-browser "sebs://aules.edu.gva.es/..."
 ```
 
-## Troubleshooting & Support
+## Compilar el `.deb`
 
-If you run the app and see a message saying
-**"Safe Exam Browser is not supported on your device"**,
-it means we couldn't find a compatible browser engine on your system.
+El paquete se compila automáticamente mediante GitHub Actions en [build-deb-lliurex.yml](.github/workflows/build-deb-lliurex.yml) sobre Ubuntu 22.04 con Qt 6.5.3 (`qtwebengine`, `qtwebchannel`, `qtpositioning`, `qtserialport`).
 
-We want to fix that!
-Please [open an issue here](https://github.com/Jvr2022/seb-linux/issues)
-with some details about your system and what version of Linux you're using.
+Para compilarlo localmente (con Qt 6.5.3 instalado y `Qt6_DIR` apuntando a tu instalación de Qt):
 
-## License
+```bash
+./scripts/build-deb.sh
+```
 
-This is an open-source project licensed under the `MPL2`.
-Check the `LICENSE` file for the legalese.
+El paquete generado quedará en `dist/safe-exam-browser_<versión>_amd64.deb`.
+
+## Solución de problemas
+
+- **Aviso `This configuration was found in unfinished session history`**: ocurre si una sesión anterior del mismo examen con contraseña de salida no se cerró de forma limpia (mecanismo de integridad de SEB). En entornos de prueba puedes reiniciar ese estado borrando el archivo de caché de sesión:
+  ```bash
+  rm -f "$HOME/.local/share/Safe Exam Browser/Temp/cache.bin" "$HOME/.local/share/Safe Exam Browser/Temp/cache.bin.lock"
+  ```
+- Si encuentras algún fallo en LliureX 23 o Ubuntu 22.04, puedes abrir una [issue en este repositorio](https://github.com/Canx/seb-linux/issues) indicando los pasos para reproducirlo y la salida de consola.
+
+## Proyecto original y licencia
+
+Este repositorio es un fork de [Jvr2022/seb-linux](https://github.com/Jvr2022/seb-linux) (rama `v1`).  
+Licenciado bajo **Mozilla Public License 2.0 (`MPL-2.0`)** — consulta el archivo [LICENSE](LICENSE).
