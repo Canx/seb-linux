@@ -4,6 +4,7 @@
 #include <QProcess>
 #include <QStringList>
 #include <QTimerEvent>
+#include "kiosk_controller.h"
 #include "settings/AppSettings.h"
 
 namespace seb::security {
@@ -14,11 +15,13 @@ class SecurityService : public QObject
 
 public:
     explicit SecurityService(QObject *parent = nullptr);
+    ~SecurityService() override;
 
     bool validateSettings(const seb::settings::AppSettings &settings, QString *error = nullptr) const;
     bool configure(const seb::settings::AppSettings &settings, QString *error = nullptr);
     bool isVirtualMachine() const;
     bool isDebuggerAttached() const;
+    bool isKioskActive() const;
 
     void startMonitoring();
     void stopMonitoring();
@@ -40,6 +43,7 @@ private:
     bool violationReported_ = false;
     int timerId_ = -1;
     QProcess idleInhibitor_;
+    KioskController kioskController_;
 };
 
 } // namespace seb::security

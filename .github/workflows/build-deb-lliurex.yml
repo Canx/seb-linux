@@ -39,6 +39,7 @@ jobs:
             libssl-dev \
             libsecret-1-dev \
             libgl1-mesa-dev \
+            libx11-dev \
             libxkbcommon-dev \
             libnss3-dev \
             libxcb-cursor0 \

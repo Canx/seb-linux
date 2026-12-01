@@ -15,7 +15,9 @@ class QEvent;
 class QFocusEvent;
 class QKeyEvent;
 class QLineEdit;
+class QShowEvent;
 class QTextBrowser;
+class QTimer;
 class QToolBar;
 class QWidget;
 class QUrl;
@@ -60,11 +62,16 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void focusOutEvent(QFocusEvent *event) override;
+    void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool isKioskMode() const;
     void applyWindowFlags();
     void applyWindowGeometry();
+    void enforceKioskState();
+    void enforceKioskFocus();
+    void scheduleKioskFocusRecovery();
     void configureToolbar();
     void configureShortcuts();
     void findInPage();
@@ -83,6 +90,7 @@ private:
     QToolBar *toolbar_ = nullptr;
     QLineEdit *addressBar_ = nullptr;
     SebTaskbar *taskbar_ = nullptr;
+    QTimer *kioskFocusTimer_ = nullptr;
     bool isMainWindow_ = false;
     int zoomPercentage_ = 100;
 };

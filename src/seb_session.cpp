@@ -354,6 +354,11 @@ bool SebSession::isServerSession() const
     return configuration_.settings.SessionMode == seb::settings::SessionMode::Server;
 }
 
+bool SebSession::isKioskMode() const
+{
+    return configuration_.settings.Security.KioskMode != seb::settings::security::KioskMode::None;
+}
+
 void SebSession::raiseServerHand(const QString &message, std::function<void(bool)> done)
 {
     if (!serverProxy_ || !isServerSession() || serverFinalized_ ||

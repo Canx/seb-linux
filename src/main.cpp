@@ -4,12 +4,43 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QIcon>
+#include <QSocketNotifier>
 #include <QTextStream>
 #include <QProcess>
+#include <csignal>
 #include <cstdio>
+#include <memory>
+#include <sys/socket.h>
 #include <unistd.h>
 
 namespace {
+
+int g_signalPipe[2] = {-1, -1};
+
+void handleTerminationSignal(int)
+{
+    if (g_signalPipe[0] >= 0) {
+        const char byte = 1;
+        const ssize_t written = ::write(g_signalPipe[0], &byte, sizeof(byte));
+        (void)written;
+    }
+}
+
+void installTerminationSignalHandlers()
+{
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, g_signalPipe) != 0) {
+        g_signalPipe[0] = -1;
+        g_signalPipe[1] = -1;
+        return;
+    }
+
+    struct sigaction sa{};
+    sa.sa_handler = handleTerminationSignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART;
+    ::sigaction(SIGINT, &sa, nullptr);
+    ::sigaction(SIGTERM, &sa, nullptr);
+}
 
 bool validateEngineEnvironment(int argc, char *argv[])
 {
@@ -87,7 +118,21 @@ int main(int argc, char *argv[])
         ? parser.value("config")
         : (parser.positionalArguments().isEmpty() ? QString() : parser.positionalArguments().constFirst());
 
+    installTerminationSignalHandlers();
+
     AppController controller;
+    std::unique_ptr<QSocketNotifier> signalNotifier;
+    if (g_signalPipe[1] >= 0) {
+        signalNotifier = std::make_unique<QSocketNotifier>(g_signalPipe[1], QSocketNotifier::Read);
+        QObject::connect(signalNotifier.get(), &QSocketNotifier::activated, &controller, [&controller, &signalNotifier] {
+            signalNotifier->setEnabled(false);
+            char byte = 0;
+            const ssize_t bytesRead = ::read(g_signalPipe[1], &byte, sizeof(byte));
+            (void)bytesRead;
+            controller.shutdown();
+        });
+    }
+
     QString launchError;
     if (!controller.launch(resource, &launchError)) {
         if (!launchError.isEmpty()) {
@@ -96,5 +141,15 @@ int main(int argc, char *argv[])
         return launchError == QStringLiteral("Client configuration saved successfully.") ? 0 : 1;
     }
 
-    return app.exec();
+    const int exitCode = app.exec();
+    signalNotifier.reset();
+    if (g_signalPipe[0] >= 0) {
+        ::close(g_signalPipe[0]);
+        g_signalPipe[0] = -1;
+    }
+    if (g_signalPipe[1] >= 0) {
+        ::close(g_signalPipe[1]);
+        g_signalPipe[1] = -1;
+    }
+    return exitCode;
 }

@@ -1,6 +1,7 @@
 #include "browser_window.h"
 
 #include "seb_session.h"
+#include "security/kiosk_controller.h"
 #include "ui/seb_taskbar.h"
 
 #include <QAction>
@@ -28,6 +29,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QScreen>
+#include <QShowEvent>
 #include <QStandardPaths>
 #include <QTextBrowser>
 #include <QTimer>
@@ -280,6 +282,18 @@ BrowserWindow::BrowserWindow(
         view_->widget()->installEventFilter(this);
     }
 
+    if (isKioskMode() && isMainWindow_) {
+        kioskFocusTimer_ = new QTimer(this);
+        kioskFocusTimer_->setSingleShot(true);
+        kioskFocusTimer_->setInterval(80);
+        connect(kioskFocusTimer_, &QTimer::timeout, this, &BrowserWindow::enforceKioskFocus);
+        connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state != Qt::ApplicationActive) {
+                scheduleKioskFocusRecovery();
+            }
+        });
+    }
+
     session_.registerBrowserWindow(this);
     notifyTaskbarStateChanged();
 }
@@ -318,11 +332,10 @@ bool BrowserWindow::shouldAllowNavigation(const QUrl &url)
             return false;
         }
 
-        if (session_.requestApplicationQuit(
-                this,
-                QStringLiteral("Enter the quit password to close this exam session."))) {
-            QApplication::quit();
-        }
+        // Per official SEB behavior, navigating to the configured quitURL (e.g. Moodle's
+        // "Quit Safe Exam Browser" button shown after submitting a quiz) exits cleanly
+        // without requiring the teacher's quit password.
+        QApplication::quit();
         return false;
     }
 
@@ -356,6 +369,11 @@ QString BrowserWindow::taskbarTitle() const
 void BrowserWindow::changeEvent(QEvent *event)
 {
     QMainWindow::changeEvent(event);
+    if (isKioskMode() && isMainWindow_ && event->type() == QEvent::WindowStateChange) {
+        if (isMinimized() || !isFullScreen()) {
+            QTimer::singleShot(0, this, &BrowserWindow::enforceKioskState);
+        }
+    }
     notifyTaskbarStateChanged();
 }
 
@@ -384,6 +402,16 @@ void BrowserWindow::keyPressEvent(QKeyEvent *event)
     const bool alt = event->modifiers().testFlag(Qt::AltModifier);
 
     if (event->key() == Qt::Key_F11) {
+        event->accept();
+        return;
+    }
+
+    if (isKioskMode() &&
+        (event->key() == Qt::Key_Meta ||
+         event->key() == Qt::Key_Super_L ||
+         event->key() == Qt::Key_Super_R ||
+         (alt && (event->key() == Qt::Key_Tab || event->key() == Qt::Key_Backtab || event->key() == Qt::Key_F4 ||
+                  event->key() == Qt::Key_F2 || event->key() == Qt::Key_F3 || event->key() == Qt::Key_Space)))) {
         event->accept();
         return;
     }
@@ -451,6 +479,23 @@ void BrowserWindow::focusInEvent(QFocusEvent *event)
 void BrowserWindow::focusOutEvent(QFocusEvent *event)
 {
     QMainWindow::focusOutEvent(event);
+    if (isKioskMode() && isMainWindow_) {
+        scheduleKioskFocusRecovery();
+    }
+}
+
+void BrowserWindow::showEvent(QShowEvent *event)
+{
+    QMainWindow::showEvent(event);
+    if (isKioskMode()) {
+        QTimer::singleShot(0, this, [this] {
+            if (isMainWindow_) {
+                enforceKioskState();
+            } else {
+                seb::security::KioskController::applyToWindow(this, false);
+            }
+        });
+    }
 }
 
 bool BrowserWindow::eventFilter(QObject *watched, QEvent *event)
@@ -458,8 +503,70 @@ bool BrowserWindow::eventFilter(QObject *watched, QEvent *event)
     return QMainWindow::eventFilter(watched, event);
 }
 
+bool BrowserWindow::isKioskMode() const
+{
+    return session_.isKioskMode();
+}
+
+void BrowserWindow::enforceKioskState()
+{
+    if (!isKioskMode() || !isMainWindow_ || !isVisible() || !isEnabled()) {
+        return;
+    }
+
+    if (isMinimized()) {
+        setWindowState(windowState() & ~Qt::WindowMinimized);
+    }
+
+    if (const QScreen *screen = QGuiApplication::primaryScreen()) {
+        setGeometry(screen->geometry());
+    }
+
+    if (!isFullScreen()) {
+        showFullScreen();
+    }
+
+    seb::security::KioskController::applyToWindow(this, true);
+}
+
+void BrowserWindow::scheduleKioskFocusRecovery()
+{
+    if (kioskFocusTimer_ && isKioskMode() && isMainWindow_ && isVisible() && isEnabled()) {
+        kioskFocusTimer_->start();
+    }
+}
+
+void BrowserWindow::enforceKioskFocus()
+{
+    if (!isKioskMode() || !isMainWindow_ || !isVisible() || !isEnabled()) {
+        return;
+    }
+    if (!session_.settings().Applications.Whitelist.isEmpty()) {
+        return;
+    }
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) {
+        return;
+    }
+    if (QApplication::activeWindow() != nullptr &&
+        QGuiApplication::applicationState() == Qt::ApplicationActive) {
+        return;
+    }
+
+    seb::security::KioskController::enforceWindowFocus(this);
+}
+
 void BrowserWindow::applyWindowFlags()
 {
+    if (isKioskMode()) {
+        if (isMainWindow_) {
+            setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        } else {
+            setWindowFlags(
+                (windowFlags() | Qt::WindowStaysOnTopHint) &
+                ~Qt::WindowMinimizeButtonHint);
+        }
+        return;
+    }
     setWindowFlag(Qt::WindowMinimizeButtonHint, true);
 }
 
@@ -468,8 +575,9 @@ void BrowserWindow::applyWindowGeometry()
     const QScreen *screen = QGuiApplication::primaryScreen();
     const QRect available = screen ? screen->availableGeometry() : QRect(100, 100, 1280, 800);
 
-    if (windowSettings_.FullScreenMode) {
-        resize(available.size());
+    if (windowSettings_.FullScreenMode || (isMainWindow_ && isKioskMode())) {
+        const QRect fullGeometry = screen ? screen->geometry() : available;
+        setGeometry(fullGeometry);
         showFullScreen();
         return;
     }

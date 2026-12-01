@@ -32,10 +32,21 @@ bool reject(QString *error, const QString &message)
 }
 }
 
-SecurityService::SecurityService(QObject *parent) : QObject(parent)
+SecurityService::SecurityService(QObject *parent)
+    : QObject(parent)
 {
     connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { if (timerId_ != -1) performCheck(); });
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] { if (timerId_ != -1) performCheck(); });
+}
+
+SecurityService::~SecurityService()
+{
+    stopMonitoring();
+}
+
+bool SecurityService::isKioskActive() const
+{
+    return kioskController_.isActive();
 }
 
 bool SecurityService::isVirtualMachine() const
@@ -125,8 +136,9 @@ bool SecurityService::validateSettings(const seb::settings::AppSettings &setting
          settings.Service.DisableSignout || settings.Service.DisableTaskManager || settings.Service.DisableVmwareOverlay ||
          settings.Service.DisableWindowsUpdate || settings.Service.SetVmwareConfiguration))
         return reject(error, QStringLiteral("This exam requests privileged system restrictions that the Linux client cannot apply or restore."));
-    if (settings.Security.KioskMode != seb::settings::security::KioskMode::None)
-        return reject(error, QStringLiteral("This exam requires Windows kiosk mode. Linux cannot create an isolated desktop or disable and restore the desktop shell, so the exam cannot start securely."));
+    if (settings.Security.KioskMode != seb::settings::security::KioskMode::None &&
+        !KioskController::isX11Session())
+        return reject(error, QStringLiteral("This exam requires kiosk mode, which on Linux requires an X11 desktop session (such as LliureX / KDE Plasma on X11)."));
     if (!settings.Security.AllowWindowCapture)
         return reject(error, QStringLiteral("This exam prohibits screen capture or sharing. Linux desktop environments do not provide a portable SEB control to enforce this setting."));
     if (settings.Security.DisableSessionChangeLockScreen)
@@ -161,6 +173,12 @@ bool SecurityService::configure(const seb::settings::AppSettings &settings, QStr
         if (idleInhibitor_.state() != QProcess::Running)
             return reject(error, QStringLiteral("The Linux idle and sleep inhibitor exited before the exam started."));
     }
+    if (security_.KioskMode != seb::settings::security::KioskMode::None) {
+        if (!kioskController_.activate(error)) {
+            stopMonitoring();
+            return false;
+        }
+    }
     return true;
 }
 
@@ -172,6 +190,7 @@ void SecurityService::startMonitoring()
 void SecurityService::stopMonitoring()
 {
     if (timerId_ != -1) { killTimer(timerId_); timerId_ = -1; }
+    kioskController_.deactivate();
     if (idleInhibitor_.state() != QProcess::NotRunning) {
         idleInhibitor_.terminate();
         if (!idleInhibitor_.waitForFinished(1000)) {

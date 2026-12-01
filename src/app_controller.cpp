@@ -923,6 +923,7 @@ bool AppController::commitSettings(
             hasQuitPassword,
             settings.Security.VerifySessionIntegrity,
             error)) {
+        security_->stopMonitoring();
         if (error && !error->isEmpty())
             QMessageBox::critical(mainWindow_, QStringLiteral("Session integrity check failed"), *error);
         return false;
@@ -959,7 +960,13 @@ bool AppController::commitSettings(
     BrowserWindow *nextWindow = nextSession->createWindow(nextSession->initialUrl(), true);
     runtimeWindow_->setStatusText(QStringLiteral("Opening secure browser window"));
 
-    nextWindow->show();
+    if (nextSession->isKioskMode() || settings.Browser.MainWindow.FullScreenMode) {
+        nextWindow->showFullScreen();
+    } else {
+        nextWindow->show();
+    }
+    nextWindow->raise();
+    nextWindow->activateWindow();
     runtimeWindow_->hide();
 
     mainWindow_ = nextWindow;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(safe-exam-browser VERSION 0.6.1 LANGUAGES C CXX)
+project(safe-exam-browser VERSION 0.6.2 LANGUAGES C CXX)
 
 set(SEB_COMPATIBILITY_VERSION "3.10.2")
 set(SEB_COMPATIBILITY_BUILD_VERSION "3.10.2.0")
@@ -33,6 +33,20 @@ if(SEB_FORCE_QTWEBENGINE AND SEB_FORCE_WEBKITGTK)
 endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Xml PrintSupport)
+find_package(Qt6 QUIET COMPONENTS DBus)
+find_package(X11 QUIET)
+
+set(SEB_HAS_QTDBUS 0)
+if(Qt6DBus_FOUND)
+    set(SEB_HAS_QTDBUS 1)
+endif()
+
+set(SEB_HAS_X11 0)
+if(X11_FOUND)
+    set(SEB_HAS_X11 1)
+else()
+    message(STATUS "X11 development package not found; building without Linux X11 kiosk lockdown support.")
+endif()
 
 set(qtwebengine_available FALSE)
 find_package(Qt6 QUIET COMPONENTS WebEngineCore WebEngineWidgets)
@@ -193,6 +207,7 @@ set(SEB_SOURCES
     src/ui/runtime_window.cpp
     src/ui/seb_taskbar.cpp
     src/seb_session.cpp
+    src/security/kiosk_controller.cpp
     src/security/security_service.cpp
     src/security/session_integrity_store.cpp
     src/server/parser.cpp
@@ -410,6 +425,7 @@ set(SEB_HEADERS
     src/ui/runtime_window.h
     src/ui/seb_taskbar.h
     src/seb_session.h
+    src/security/kiosk_controller.h
     src/security/security_service.h
     src/security/session_integrity_store.h
     src/server/contracts/server_response.h
@@ -441,6 +457,8 @@ target_compile_definitions(safe-exam-browser PRIVATE
     SEB_HAS_WEBKITGTK=${SEB_HAS_WEBKITGTK}
     SEB_HAS_ANY_ENGINE=${SEB_HAS_ANY_ENGINE}
     SEB_HAS_LIBSECRET=${SEB_HAS_LIBSECRET}
+    SEB_HAS_QTDBUS=${SEB_HAS_QTDBUS}
+    SEB_HAS_X11=${SEB_HAS_X11}
 )
 
 target_link_libraries(safe-exam-browser PRIVATE
@@ -453,6 +471,15 @@ target_link_libraries(safe-exam-browser PRIVATE
     z
     crypto
 )
+
+if(SEB_HAS_QTDBUS)
+    target_link_libraries(safe-exam-browser PRIVATE Qt6::DBus)
+endif()
+
+if(SEB_HAS_X11)
+    target_include_directories(safe-exam-browser PRIVATE ${X11_INCLUDE_DIR})
+    target_link_libraries(safe-exam-browser PRIVATE ${X11_LIBRARIES})
+endif()
 
 if(SEB_HAS_QTWEBENGINE)
     target_link_libraries(safe-exam-browser PRIVATE Qt6::WebEngineCore Qt6::WebEngineWidgets Qt6::WebChannel)

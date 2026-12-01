@@ -93,6 +93,7 @@ public:
     void notifyBrowserWindowStateChanged(BrowserWindow *window);
     std::unique_ptr<seb::server::ServerProxy> takeServerProxy();
     bool isServerSession() const;
+    bool isKioskMode() const;
     void startRuntimeMonitoring();
     void finalizeBrowser(std::function<void(bool)> done, bool discardProfile = false);
     void raiseServerHand(const QString &message, std::function<void(bool)> done);
