@@ -1,0 +1,86 @@
+name: Build .deb for LliureX 23
+
+on:
+  push:
+    branches:
+      - lliurex-v1
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versión del paquete .deb (ej. 0.6.1-1lliurex23)"
+        required: false
+        type: string
+
+jobs:
+  build-deb-lliurex23:
+    runs-on: ubuntu-22.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            ccache \
+            cmake \
+            ninja-build \
+            pkg-config \
+            dpkg-dev \
+            patchelf \
+            file \
+            wget \
+            zlib1g-dev \
+            libssl-dev \
+            libsecret-1-dev \
+            libgl1-mesa-dev \
+            libxkbcommon-dev \
+            libnss3-dev \
+            libxcb-cursor0 \
+            libxcb-xinput0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-randr0 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-xinerama0 \
+            libdbus-1-3 \
+            libfontconfig1 \
+            libegl1
+
+      - name: Install Qt 6.5.3 with WebEngine
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.5.3'
+          modules: 'qtwebengine qtwebchannel qtpositioning'
+          cache: true
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-lliurex23-${{ hashFiles('src/**', 'CMakeLists.txt') }}
+          restore-keys: |
+            ccache-lliurex23-
+
+      - name: Build self-contained .deb package
+        run: |
+          chmod +x scripts/build-deb.sh
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            ./scripts/build-deb.sh "${{ github.event.inputs.version }}"
+          else
+            ./scripts/build-deb.sh
+          fi
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: safe-exam-browser-lliurex23-deb
+          path: dist/*.deb
+          if-no-files-found: error
